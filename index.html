@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Memory Shield</title>
+    <!-- Sci-fi but friendly font -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #89CFF0; /* Baby Blue */
+            --danger: #FF9AA2; /* Soft Pink/Red */
+            --success: #B5EAD7; /* Soft Mint */
+            --bg-dark: #0f0826; /* Deep soft purple */
+            --text: #e0e0e0;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background: radial-gradient(circle at bottom, #1a0533 0%, var(--bg-dark) 100%);
+            color: var(--text);
+            font-family: 'Share Tech Mono', monospace;
+            overflow: hidden;
+            height: 100vh;
+            height: 100dvh; /* Dynamic viewport height for mobile browsers */
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Hidden input to trigger mobile dialpad */
+        #mobile-input {
+            position: absolute;
+            top: -100px;
+            left: -100px;
+            opacity: 0;
+            width: 1px;
+            height: 1px;
+        }
+
+        /* Dynamic Starfield Background */
+        #starfield {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            z-index: 10;
+            width: 95%;
+            max-width: 500px;
+            height: 80vh;
+            height: 80dvh;
+            border: 2px solid rgba(137, 207, 240, 0.3);
+            border-radius: 20px;
+            background: rgba(15, 8, 38, 0.6);
+            backdrop-filter: blur(5px);
+            box-shadow: 0 0 40px rgba(137, 207, 240, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* HUD */
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            font-family: 'Orbitron', sans-serif;
+            border-bottom: 1px solid rgba(137, 207, 240, 0.1);
+        }
+
+        #hp-display span {
+            font-size: 1.4rem;
+            margin-right: 4px;
+            transition: all 0.3s;
+        }
+
+        #hp-display span.lost {
+            opacity: 0.2;
+            transform: scale(0.8);
+            filter: grayscale(100%);
+        }
+
+        #progress-display {
+            color: var(--primary);
+            font-size: 1.1rem;
+            text-shadow: 0 0 10px rgba(137, 207, 240, 0.5);
+        }
+
+        /* Arena */
+        #arena {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            padding-bottom: 40px;
+        }
+
+        /* Player Shield Base */
+        #player-base {
+            font-size: 2.5rem;
+            position: absolute;
+            bottom: 10px;
+            filter: drop-shadow(0 0 15px var(--primary));
+            transition: all 0.1s;
+        }
+
+        #player-base.hit {
+            filter: drop-shadow(0 0 20px var(--danger)) grayscale(50%);
+            animation: baseShake 0.4s ease-out;
+        }
+
+        @keyframes baseShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* Spaceships / Aliens */
+        .spaceship {
+            position: absolute;
+            top: -50px;
+            font-size: 3rem;
+            transition: transform 0.2s ease-in;
+            z-index: 20;
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.5));
+        }
+
+        .spaceship.falling {
+            animation: fall var(--fall-time, 3s) linear forwards;
+        }
+
+        .spaceship.exploding {
+            animation: explode 0.6s ease-out forwards;
+            font-size: 4rem;
+        }
+
+        .spaceship.slamming {
+            animation: slam 0.25s ease-in forwards;
+        }
+
+        @keyframes fall {
+            from { transform: translateY(0) rotate(0deg); }
+            to { transform: translateY(calc(80vh - 150px)) rotate(15deg); }
+        }
+
+        @keyframes explode {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.8); opacity: 1; filter: drop-shadow(0 0 20px var(--success)) brightness(1.5);}
+            100% { transform: scale(0); opacity: 0; filter: brightness(2);}
+        }
+
+        @keyframes slam {
+            from { transform: translateY(var(--current-y, 0)); }
+            to { transform: translateY(calc(80vh - 150px)) scale(0.8); }
+        }
+
+        /* Floating Text Feedback */
+        #feedback {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 900;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 30;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        #feedback.show-correct {
+            color: var(--success);
+            text-shadow: 0 0 20px var(--success);
+            animation: flashText 0.6s ease-out forwards;
+        }
+
+        #feedback.show-wrong {
+            color: var(--danger);
+            text-shadow: 0 0 20px var(--danger);
+            animation: flashText 0.8s ease-out forwards;
+        }
+
+        @keyframes flashText {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+        }
+
+        /* Screen Shake (Subtler) */
+        .shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Overlays */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 8, 38, 0.92);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            text-align: center;
+            padding: 30px;
+            border-radius: 20px;
+        }
+
+        .overlay h1 {
+            font-family: 'Orbitron', sans-serif;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+            font-size: 1.8rem;
+        }
+
+        .overlay p {
+            margin-bottom: 20px;
+            color: #aaa;
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+
+        .overlay .secret-code {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 1.8rem;
+            color: var(--primary);
+            letter-spacing: 6px;
+            margin: 20px 0;
+            text-shadow: 0 0 10px rgba(137, 207, 240, 0.5);
+        }
+
+        .btn {
+            font-family: 'Orbitron', sans-serif;
+            background: transparent;
+            color: var(--primary);
+            border: 2px solid var(--primary);
+            padding: 12px 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            border-radius: 30px;
+        }
+
+        .btn:hover, .btn:active {
+            background: var(--primary);
+            color: var(--bg-dark);
+            box-shadow: 0 0 20px var(--primary);
+        }
+
+        #start-screen h1 { color: var(--primary); }
+        #win-screen h1 { color: var(--success); }
+        #lose-screen h1 { color: var(--danger); }
+
+        .hidden { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="starfield"></canvas>
+
+    <!-- Hidden input for mobile keyboard triggering -->
+    <input id="mobile-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off">
+
+    <div id="game-container">
+        <!-- HUD -->
+        <div id="hud">
+            <div id="hp-display">
+                <!-- Populated by JS -->
+            </div>
+            <div id="progress-display">0 / 11</div>
+        </div>
+
+        <!-- Game Arena -->
+        <div id="arena">
+            <div id="player-base">🛡️</div>
+            <div id="feedback"></div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>MEMORY SHIELD ✨</h1>
+            <p>Little aliens are incoming! 🛸<br>
+            Type the correct digit to block them.<br>
+            Wrong digit = They bump your shield! 🥺</p>
+            <button class="btn" id="start-btn">START GAME</button>
+        </div>
+
+        <!-- Win Screen -->
+        <div id="win-screen" class="overlay hidden">
+            <h1>SAFE & SOUND! 🎉</h1>
+            <p>You remembered every digit!</p>
+            <div class="secret-code" id="win-code"></div>
+            <button class="btn" id="restart-btn-win">PLAY AGAIN</button>
+        </div>
+
+        <!-- Lose Screen -->
+        <div id="lose-screen" class="overlay hidden">
+            <h1>OOPS! 💔</h1>
+            <p>The aliens got through...</p>
+            <div class="secret-code" id="lose-code"></div>
+            <button class="btn" id="restart-btn-lose">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const TARGET_NUMBER = "07724100210"; 
+        const MAX_HP = 3;
+        
+        // --- GAME STATE ---
+        let currentIndex = 0;
+        let currentHP = MAX_HP;
+        let gameActive = false;
+        let inputLocked = true;
+        let currentShip = null;
+        let shipTimeout = null;
+
+        // --- DOM ELEMENTS ---
+        const gameContainer = document.getElementById('game-container');
+        const arena = document.getElementById('arena');
+        const playerBase = document.getElementById('player-base');
+        const hpDisplay = document.getElementById('hp-display');
+        const progressDisplay = document.getElementById('progress-display');
+        const feedbackEl = document.getElementById('feedback');
+        const mobileInput = document.getElementById('mobile-input');
+        
+        const startScreen = document.getElementById('start-screen');
+        const winScreen = document.getElementById('win-screen');
+        const loseScreen = document.getElementById('lose-screen');
+        
+        const startBtn = document.getElementById('start-btn');
+        const restartBtnWin = document.getElementById('restart-btn-win');
+        const restartBtnLose = document.getElementById('restart-btn-lose');
+        const winCode = document.getElementById('win-code');
+        const loseCode = document.getElementById('lose-code');
+
+        // --- INITIALIZE UI ---
+        function updateHP() {
+            let hearts = '';
+            for(let i=0; i<MAX_HP; i++) {
+                hearts += `<span class="${i >= currentHP ? 'lost' : ''}">💖</span>`;
+            }
+            hpDisplay.innerHTML = hearts;
+        }
+
+        function updateProgress() {
+            progressDisplay.innerText = `${currentIndex} / ${TARGET_NUMBER.length}`;
+        }
+
+        // --- STARFIELD BACKGROUND ---
+        const canvas = document.getElementById('starfield');
+        const ctx = canvas.getContext('2d');
+        let stars = [];
+
+        function initStars() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            stars = [];
+            // Slightly fewer, softer stars for the cute vibe
+            for(let i=0; i<60; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5 + 0.5,
+                    speed: Math.random() * 0.3 + 0.1
+                });
+            }
+        }
+
+        function drawStars() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#ffffff';
+            stars.forEach(star => {
+                ctx.globalAlpha = Math.random() * 0.5 + 0.2;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+                star.y += star.speed;
+                if(star.y > canvas.height) {
+                    star.y = 0;
+                    star.x = Math.random() * canvas.width;
+                }
+            });
+            ctx.globalAlpha = 1;
+            requestAnimationFrame(drawStars);
+        }
+
+        window.addEventListener('resize', initStars);
+        initStars();
+        drawStars();
+
+        // --- FOCUS MANAGEMENT FOR MOBILE ---
+        // Keep keyboard open on mobile if they tap the game area
+        gameContainer.addEventListener('click', () => {
+            if (gameActive) {
+                mobileInput.focus();
+            }
+        });
+
+        // --- GAME LOGIC ---
+
+        function startGame() {
+            currentIndex = 0;
+            currentHP = MAX_HP;
+            gameActive = true;
+            inputLocked = false;
+            
+            startScreen.classList.add('hidden');
+            winScreen.classList.add('hidden');
+            loseScreen.classList.add('hidden');
+
+            updateHP();
+            updateProgress();
+            playerBase.classList.remove('hit');
+            
+            // Trigger mobile keyboard
+            mobileInput.value = '';
+            mobileInput.focus();
+            
+            spawnShip();
+        }
+
+        function spawnShip() {
+            if(!gameActive) return;
+
+            if(currentShip) currentShip.remove();
+            clearTimeout(shipTimeout);
+
+            currentShip = document.createElement('div');
+            currentShip.classList.add('spaceship');
+            currentShip.innerText = '👾'; // Cute little alien
+            
+            let randomX = Math.floor(Math.random() * 80) + 10; 
+            currentShip.style.left = `${randomX}%`;
+            currentShip.style.transform = 'translateX(-50%)';
+
+            arena.appendChild(currentShip);
+
+            let progressPercent = currentIndex / TARGET_NUMBER.length;
+            let fallTime = 3.5 - (progressPercent * 2);
+            
+            currentShip.style.setProperty('--fall-time', `${fallTime}s`);
+
+            requestAnimationFrame(() => {
+                currentShip.classList.add('falling');
+            });
+
+            shipTimeout = setTimeout(() => {
+                if(gameActive && !currentShip.classList.contains('exploding')) {
+                    takeDamage();
+                }
+            }, fallTime * 1000);
+        }
+
+        function handleInput(digit) {
+            if (!gameActive || inputLocked) return;
+
+            inputLocked = true; 
+            clearTimeout(shipTimeout);
+
+            const correctDigit = TARGET_NUMBER[currentIndex];
+
+            if (digit === correctDigit) {
+                triggerSuccess();
+            } else {
+                triggerFail();
+            }
+        }
+
+        function triggerSuccess() {
+            currentShip.classList.remove('falling');
+            currentShip.innerText = '😊'; // Happy face!
+            currentShip.classList.add('exploding');
+            playerBase.classList.remove('hit');
+            
+            showFeedback('YAY!', 'show-correct');
+
+            currentIndex++;
+            updateProgress();
+
+            setTimeout(() => {
+                if (currentIndex === TARGET_NUMBER.length) {
+                    winGame();
+                } else {
+                    inputLocked = false;
+                    mobileInput.focus(); // Refocus to keep mobile keyboard open
+                    spawnShip();
+                }
+            }, 600);
+        }
+
+        function triggerFail() {
+            takeDamage();
+        }
+
+        function takeDamage() {
+            currentShip.classList.remove('falling');
+            
+            let computedStyle = window.getComputedStyle(currentShip);
+            let matrix = new DOMMatrix(computedStyle.transform);
+            let currentY = matrix.m42; 
+            
+            currentShip.innerText = '😭'; // Sad face!
+            currentShip.style.setProperty('--current-y', `${currentY}px`);
+            currentShip.classList.add('slamming');
+            
+            playerBase.classList.add('hit');
+            gameContainer.classList.add('shake');
+            showFeedback('OOPS!', 'show-wrong');
+
+            currentHP--;
+            updateHP();
+
+            setTimeout(() => {
+                gameContainer.classList.remove('shake');
+            }, 400);
+
+            setTimeout(() => {
+                if (currentHP <= 0) {
+                    loseGame();
+                } else {
+                    playerBase.classList.remove('hit');
+                    inputLocked = false;
+                    mobileInput.focus(); // Refocus
+                    spawnShip(); 
+                }
+            }, 800);
+        }
+
+        function showFeedback(text, className) {
+            feedbackEl.className = ''; 
+            feedbackEl.innerText = text;
+            void feedbackEl.offsetWidth; 
+            feedbackEl.classList.add(className);
+        }
+
+        function winGame() {
+            gameActive = false;
+            mobileInput.blur(); // Hide keyboard
+            winCode.innerText = TARGET_NUMBER;
+            winScreen.classList.remove('hidden');
+        }
+
+        function loseGame() {
+            gameActive = false;
+            mobileInput.blur(); // Hide keyboard
+            loseCode.innerText = TARGET_NUMBER;
+            loseScreen.classList.remove('hidden');
+        }
+
+        // --- EVENT LISTENERS ---
+
+        // Desktop: Physical Keyboard
+        document.addEventListener('keydown', (e) => {
+            if (/^[0-9]$/.test(e.key)) {
+                // Prevent default to stop mobile browsers from doing weird things
+                e.preventDefault(); 
+                handleInput(e.key);
+                // Keep hidden input clear
+                mobileInput.value = '';
+            }
+        });
+
+        // Mobile: Native Dialpad Input Listener
+        mobileInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            if (val.length > 0) {
+                // Grab the very last character typed
+                const lastChar = val.slice(-1);
+                if (/^[0-9]$/.test(lastChar)) {
+                    handleInput(lastChar);
+                }
+                // Clear the input field so the next digit press triggers a fresh 'input' event
+                mobileInput.value = ''; 
+            }
+        });
+
+        // Buttons
+        startBtn.addEventListener('click', startGame);
+        restartBtnWin.addEventListener('click', startGame);
+        restartBtnLose.addEventListener('click', startGame);
+
+    </script>
+</body>
+</html>
