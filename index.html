@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Memory Shield</title>
-    <!-- Sci-fi but friendly font -->
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -13,6 +12,7 @@
             --success: #B5EAD7; /* Soft Mint */
             --bg-dark: #0f0826; /* Deep soft purple */
             --text: #e0e0e0;
+            --target-y: 35vh; /* CRASH ZONE: Keeps action in the top half */
         }
 
         * {
@@ -29,7 +29,7 @@
             font-family: 'Share Tech Mono', monospace;
             overflow: hidden;
             height: 100vh;
-            height: 100dvh; /* Dynamic viewport height for mobile browsers */
+            height: 100dvh; 
             width: 100vw;
             display: flex;
             flex-direction: column;
@@ -61,8 +61,8 @@
             z-index: 10;
             width: 95%;
             max-width: 500px;
-            height: 80vh;
-            height: 80dvh;
+            height: 85vh;
+            height: 85dvh;
             border: 2px solid rgba(137, 207, 240, 0.3);
             border-radius: 20px;
             background: rgba(15, 8, 38, 0.6);
@@ -81,6 +81,7 @@
             padding: 15px 20px;
             font-family: 'Orbitron', sans-serif;
             border-bottom: 1px solid rgba(137, 207, 240, 0.1);
+            flex-shrink: 0; /* Prevents HUD from squishing */
         }
 
         #hp-display span {
@@ -106,32 +107,41 @@
             flex: 1;
             position: relative;
             display: flex;
-            align-items: flex-end;
+            align-items: flex-start; /* Changed to top */
             justify-content: center;
-            padding-bottom: 40px;
+            padding-top: 30px; /* Spacing from top edge */
+            /* Bottom half is now just empty buffer space for the keyboard */
         }
 
-        /* Player Shield Base */
+        /* Player Ship */
         #player-base {
             font-size: 2.5rem;
             position: absolute;
-            bottom: 10px;
+            top: var(--target-y); /* Positioned at the crash line */
+            left: 50%;
+            transform: translateX(-50%);
             filter: drop-shadow(0 0 15px var(--primary));
             transition: all 0.1s;
+            animation: float 3s ease-in-out infinite; /* Gentle floating */
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(-8px); }
         }
 
         #player-base.hit {
             filter: drop-shadow(0 0 20px var(--danger)) grayscale(50%);
-            animation: baseShake 0.4s ease-out;
+            animation: baseShake 0.4s ease-out !important;
         }
 
         @keyframes baseShake {
-            0%, 100% { transform: translateX(0); }
-            25% { transform: translateX(-5px); }
-            75% { transform: translateX(5px); }
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            25% { transform: translateX(calc(-50% - 5px)) translateY(0); }
+            75% { transform: translateX(calc(-50% + 5px)) translateY(0); }
         }
 
-        /* Spaceships / Aliens */
+        /* Aliens */
         .spaceship {
             position: absolute;
             top: -50px;
@@ -156,24 +166,24 @@
 
         @keyframes fall {
             from { transform: translateY(0) rotate(0deg); }
-            to { transform: translateY(calc(80vh - 150px)) rotate(15deg); }
+            to { transform: translateY(var(--target-y)) rotate(15deg); } /* Falls to target line */
         }
 
         @keyframes explode {
-            0% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(1.8); opacity: 1; filter: drop-shadow(0 0 20px var(--success)) brightness(1.5);}
-            100% { transform: scale(0); opacity: 0; filter: brightness(2);}
+            0% { transform: scale(1) translateY(var(--target-y)); opacity: 1; }
+            50% { transform: scale(1.8) translateY(var(--target-y)); opacity: 1; filter: drop-shadow(0 0 20px var(--success)) brightness(1.5);}
+            100% { transform: scale(0) translateY(var(--target-y)); opacity: 0; filter: brightness(2);}
         }
 
         @keyframes slam {
-            from { transform: translateY(var(--current-y, 0)); }
-            to { transform: translateY(calc(80vh - 150px)) scale(0.8); }
+            from { transform: translateY(var(--current-y, 0)) rotate(15deg); }
+            to { transform: translateY(var(--target-y)) rotate(15deg) scale(0.8); }
         }
 
         /* Floating Text Feedback */
         #feedback {
             position: absolute;
-            top: 40%;
+            top: 15%; /* Push feedback text up too */
             left: 50%;
             transform: translate(-50%, -50%);
             font-family: 'Orbitron', sans-serif;
@@ -291,15 +301,13 @@
     <div id="game-container">
         <!-- HUD -->
         <div id="hud">
-            <div id="hp-display">
-                <!-- Populated by JS -->
-            </div>
+            <div id="hp-display"></div>
             <div id="progress-display">0 / 11</div>
         </div>
 
         <!-- Game Arena -->
         <div id="arena">
-            <div id="player-base">🛡️</div>
+            <div id="player-base">🚀</div>
             <div id="feedback"></div>
         </div>
 
@@ -308,7 +316,7 @@
             <h1>MEMORY SHIELD ✨</h1>
             <p>Little aliens are incoming! 🛸<br>
             Type the correct digit to block them.<br>
-            Wrong digit = They bump your shield! 🥺</p>
+            Wrong digit = They bump your ship! 🥺</p>
             <button class="btn" id="start-btn">START GAME</button>
         </div>
 
@@ -383,7 +391,6 @@
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
             stars = [];
-            // Slightly fewer, softer stars for the cute vibe
             for(let i=0; i<60; i++) {
                 stars.push({
                     x: Math.random() * canvas.width,
@@ -417,7 +424,6 @@
         drawStars();
 
         // --- FOCUS MANAGEMENT FOR MOBILE ---
-        // Keep keyboard open on mobile if they tap the game area
         gameContainer.addEventListener('click', () => {
             if (gameActive) {
                 mobileInput.focus();
@@ -455,7 +461,7 @@
 
             currentShip = document.createElement('div');
             currentShip.classList.add('spaceship');
-            currentShip.innerText = '👾'; // Cute little alien
+            currentShip.innerText = '👾'; 
             
             let randomX = Math.floor(Math.random() * 80) + 10; 
             currentShip.style.left = `${randomX}%`;
@@ -496,7 +502,7 @@
 
         function triggerSuccess() {
             currentShip.classList.remove('falling');
-            currentShip.innerText = '😊'; // Happy face!
+            currentShip.innerText = '😊'; 
             currentShip.classList.add('exploding');
             playerBase.classList.remove('hit');
             
@@ -510,7 +516,7 @@
                     winGame();
                 } else {
                     inputLocked = false;
-                    mobileInput.focus(); // Refocus to keep mobile keyboard open
+                    mobileInput.focus(); 
                     spawnShip();
                 }
             }, 600);
@@ -527,7 +533,7 @@
             let matrix = new DOMMatrix(computedStyle.transform);
             let currentY = matrix.m42; 
             
-            currentShip.innerText = '😭'; // Sad face!
+            currentShip.innerText = '😭'; 
             currentShip.style.setProperty('--current-y', `${currentY}px`);
             currentShip.classList.add('slamming');
             
@@ -548,7 +554,7 @@
                 } else {
                     playerBase.classList.remove('hit');
                     inputLocked = false;
-                    mobileInput.focus(); // Refocus
+                    mobileInput.focus(); 
                     spawnShip(); 
                 }
             }, 800);
@@ -580,10 +586,8 @@
         // Desktop: Physical Keyboard
         document.addEventListener('keydown', (e) => {
             if (/^[0-9]$/.test(e.key)) {
-                // Prevent default to stop mobile browsers from doing weird things
                 e.preventDefault(); 
                 handleInput(e.key);
-                // Keep hidden input clear
                 mobileInput.value = '';
             }
         });
@@ -592,12 +596,10 @@
         mobileInput.addEventListener('input', (e) => {
             const val = e.target.value;
             if (val.length > 0) {
-                // Grab the very last character typed
                 const lastChar = val.slice(-1);
                 if (/^[0-9]$/.test(lastChar)) {
                     handleInput(lastChar);
                 }
-                // Clear the input field so the next digit press triggers a fresh 'input' event
                 mobileInput.value = ''; 
             }
         });
